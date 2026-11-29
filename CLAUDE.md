@@ -7,6 +7,8 @@ loader plugins and multi-model federation. TypeScript, built with Vite as ESM + 
   is the guide for loader plugin authors. Read the architecture doc before changing `src/core`,
   `src/gl` or `src/render`.
 - `docs/PLUGIN_API.md` is the guide for viewer plugin authors; keep it in step with `src/plugins/types.ts`.
+- `dist-static/README.md` is copied to `dist/README.md` on build (Vite `publicDir`): the usage guide
+  shipped with the built library. Keep it in step with the public API.
 
 ## Commands
 

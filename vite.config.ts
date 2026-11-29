@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // dist/ is emptied on every build; files in dist-static/ (the usage guide README.md for library
+  // clients) are copied into it
+  publicDir: 'dist-static',
   build: {
     lib: {
       entry: 'src/index.ts',

@@ -48,7 +48,8 @@ import { Viewer, gltfLoader } from 'mk-viewer';
 ```
 
 The package holds `dist/mk-viewer.js` (ES module), `dist/mk-viewer.umd.cjs` (UMD, global
-`MKViewer`), source maps and TypeScript declarations (`dist/types`).
+`MKViewer`), source maps, TypeScript declarations (`dist/types`) and a usage guide
+(`dist/README.md`, from [`dist-static/README.md`](dist-static/README.md)).
 
 **Without a bundler**, copy the built file next to your page. As an ES module
 (from [`examples/dist-usage/esm.html`](examples/dist-usage/esm.html)):
