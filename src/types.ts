@@ -486,7 +486,10 @@ export interface NavigationSettings {
   panSpeed: number;
   /** Wheel and pinch zoom. Default 1. */
   zoomSpeed: number;
-  /** W / A / S / D / E / C keys. Default 1: the distance to the orbit centre per second. */
+  /**
+   * W / A / S / D / E / C keys. Default 1: the distance to the orbit centre per second. The user
+   * raises / lowers it by 10% per press of Q / Z (within 0.01 to 100); 0 turns those keys off too.
+   */
   moveSpeed: number;
   /**
    * Duration of animated camera moves (fit, zoom to object, standard views...) in ms; 0 jumps
@@ -559,6 +562,11 @@ export interface ViewerEvents {
    * of the model tree, the Models panel) listen to it.
    */
   visibility: VisibilityChange;
+  /**
+   * The navigation settings were set: `setNavigation` was called or the user pressed Q / Z (movement
+   * speed). The payload is a copy of all settings.
+   */
+  navigation: NavigationSettings;
 }
 
 /** Payload of the `visibility` event. */

@@ -12,8 +12,8 @@
  *   camera.fovDegrees = 60;
  *
  * Everything the panel does is plain viewer API, so settings changed from code show in the panel:
- * projection and field of view follow the `camera` event, the navigation rows are re-read when the
- * panel opens.
+ * projection and field of view follow the `camera` event, the navigation rows the `navigation` event
+ * (also sent when the Q / Z keys change the walk speed).
  */
 import type { NavigationSettings, Projection, StandardView, ViewerApi } from '../../types';
 import type { ViewerUi } from '../../ui/ViewerUi';
@@ -226,17 +226,15 @@ function createCameraPanel(plugin: CameraPluginImpl, viewer: ViewerApi, ui: View
   const speedRow = (text: string, title: string, key: Exclude<keyof NavigationSettings, 'animationMs'>): Slider =>
     slider(text, title, -2, 2, 0.25, (v) => {
       viewer.setNavigation({ [key]: 2 ** v });
-      refreshNavigation();
     });
   const speeds: [Slider, Exclude<keyof NavigationSettings, 'animationMs'>][] = [
     [speedRow('Orbit speed', 'How fast a left drag turns the camera', 'rotateSpeed'), 'rotateSpeed'],
     [speedRow('Pan speed', 'How fast a right or middle drag moves the camera sideways', 'panSpeed'), 'panSpeed'],
     [speedRow('Zoom speed', 'How fast the wheel and pinch zoom', 'zoomSpeed'), 'zoomSpeed'],
-    [speedRow('Walk speed', 'How fast the W / A / S / D / E / C keys move the camera', 'moveSpeed'), 'moveSpeed'],
+    [speedRow('Walk speed', 'How fast the W / A / S / D / E / C keys move the camera (Q / Z: 10% faster / slower)', 'moveSpeed'), 'moveSpeed'],
   ];
   const animation = slider('Animation', 'Duration of animated camera moves (fit, zoom to object, standard views); 0 jumps', 0, 1500, 50, (v) => {
     viewer.setNavigation({ animationMs: v });
-    refreshNavigation();
   });
 
   const reset = button('Reset', 'Restore the projection, field of view and navigation settings the viewer started with', () => {
@@ -298,8 +296,12 @@ function createCameraPanel(plugin: CameraPluginImpl, viewer: ViewerApi, ui: View
   const offCamera = viewer.on('camera', (c) => {
     if (panel.isOpen) refreshCamera(c.fov, c.orthographic);
   });
+  const offNavigation = viewer.on('navigation', () => {
+    if (panel.isOpen) refreshNavigation();
+  });
   return () => {
     offCamera();
+    offNavigation();
     toggle.remove();
     panel.dispose();
   };

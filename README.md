@@ -266,8 +266,8 @@ takes flat x, y, z triples and returns a `Float32Array` of x, y, depth, flags pe
 `frameComplete`, `modelLoaded`, `modelUnloaded`, `loadProgress`, `pluginInstalled`,
 `pluginRemoved`, `contextMenu` (see [the built-in toolbar](#built-in-toolbar-and-model-tree)),
 `visibility` (`{ cause: 'setVisible' | 'isolate' | 'showAll' }`, after any visibility change,
-including a model's `setVisible` / `isolate`; for UI that mirrors what is shown). `on()`
-returns an unsubscribe function.
+including a model's `setVisible` / `isolate`; for UI that mirrors what is shown), `navigation`
+(all navigation settings, after `setNavigation` or the `Q` / `Z` keys). `on()` returns an unsubscribe function.
 
 ### Camera
 
@@ -302,7 +302,8 @@ viewer.setNavigation({ zoomSpeed: 2, animationMs: 250 });
   `iso` is the direction of the initial view (front right top).
 - `getNavigation()` / `setNavigation(partial)` read and change the built-in controls' `rotateSpeed`,
   `panSpeed`, `zoomSpeed`, `moveSpeed` (multipliers, default 1, 0 turns that movement off) and
-  `animationMs` (duration of animated camera moves, default 400, 0 jumps).
+  `animationMs` (duration of animated camera moves, default 400, 0 jumps). The user changes
+  `moveSpeed` with the `Q` / `Z` keys; the `navigation` event reports every change.
 - `new Viewer(canvas, { fov, projection, navigation })` sets them from the start. Invalid values are
   a `RangeError`.
 
@@ -880,8 +881,8 @@ disabled while orthographic, the framing is kept); the standard views **Top**, *
 **Iso**, **Bottom**, **Back**, **Right** and **Fit**; the navigation sliders **Orbit**, **Pan**,
 **Zoom** and **Walk speed** (1/4 to 4 times the default) and **Animation** (0 to 1500 ms); and
 **Reset**, which restores the projection, field of view and navigation settings the viewer had when
-the plugin was installed. Projection and field of view follow the `camera` event, so changes from
-code show while the panel is open. Headless: `projection`, `fovDegrees`, `defaults` and
+the plugin was installed. Projection and field of view follow the `camera` event and the sliders the
+`navigation` event, so changes from code and the `Q` / `Z` keys show while the panel is open. Headless: `projection`, `fovDegrees`, `defaults` and
 `reset(animate?)`. Options: `minFov`, `maxFov` (the slider's range in degrees), `label`, `ui`, `name`.
 
 ```ts
@@ -904,7 +905,9 @@ camera.reset();
 | hover highlight | move | (none) |
 
 Keyboard: `W` / `S` move the camera forward / backward along the view direction, `A` / `D` shift it
-left / right, `E` / `C` move it up / down along the world up axis; hold `Shift` to move four times faster. Speed follows the zoom level (the distance to
+left / right, `E` / `C` move it up / down along the world up axis; hold `Shift` to move four times faster.
+`Q` / `Z` make this movement 10% faster / slower per press (the `moveSpeed` navigation setting, also the
+Camera panel's **Walk speed**). Speed follows the zoom level (the distance to
 the orbit centre). The keys are read by physical position, so they work on any keyboard layout, and
 only while the pointer is over the canvas or the canvas has focus. `F` frames the selection (the whole
 scene when nothing is selected), under the same condition.

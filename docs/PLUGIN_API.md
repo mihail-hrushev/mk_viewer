@@ -146,6 +146,7 @@ parts plugins typically need are below.
 | `environment` | `EnvironmentInfo \| null` | the lighting environment changed |
 | `pluginInstalled` / `pluginRemoved` | `{ name, instance }` | a viewer plugin was installed / removed |
 | `contextMenu` | `ContextMenuRequest` | a context menu was requested (see below) |
+| `navigation` | `NavigationSettings` | `setNavigation` was called, or the user changed the movement speed with Q / Z |
 | `visibility` | `VisibilityChange` (`{ cause }`) | `setVisible`, `isolate` or `showAll` changed what is shown (also via a model); `model.visible` is already updated |
 
 ### Picking and selection
@@ -692,7 +693,7 @@ hook: toolbar toggle, `Panel`, `mkv-field` inputs, an `mkv-dim` message line, cl
 `cameraPlugin()` (`src/plugins/camera/`) is a settings panel with no state of its own beyond what **Reset** restores: every
 control calls the camera API (`setProjection`, `setFieldOfView`, `setStandardView`, `fitToView`,
 `setNavigation`) and the panel reads the viewer back, following the `camera` event for projection
-and field of view and re-reading the navigation settings when it opens. Read it for the shared
+and field of view and the `navigation` event for the navigation settings. Read it for the shared
 panel controls: `mkv-seg` (a segmented button group with `mkv-on` on the chosen one), `mkv-slider`
 (label, range input, `<output>`), `mkv-views` (a grid of buttons) and `mkv-subhead` sections.
 

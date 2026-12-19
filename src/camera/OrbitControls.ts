@@ -7,7 +7,8 @@
  * Touch: one finger orbits, two fingers pinch-zoom about their midpoint and pan (no twist),
  * double tap sets the pivot. A click / tap (no drag) is reported through `onTap`.
  * Keyboard: W / S fly forward / backward along the view direction, A / D strafe left / right,
- * E / C move up / down along the world up axis (physical key positions, so any keyboard layout works); Shift moves faster. Keys act while the
+ * E / C move up / down along the world up axis (physical key positions, so any keyboard layout works); Shift moves faster,
+ * Q / Z raise / lower the movement speed by 10% per press. Keys act while the
  * pointer is over the element or the element has focus, and never while typing in a form field.
  * Moving with the keys switches to first-person mode: a left drag then looks around from the eye
  * instead of orbiting. Setting a pivot (double click / double tap) or the camera (fit, setCamera)
@@ -43,6 +44,8 @@ export interface OrbitControlsOptions {
   moveSpeed?: number;
   /** Duration of animated transitions in ms. Default 400. */
   animationMs?: number;
+  /** Called after the Q / Z keys changed `moveSpeed`. */
+  onMoveSpeedChange?: (moveSpeed: number) => void;
   /**
    * Distance below which zooming in moves the target forward instead (dolly through).
    * Default: 1e-3 of the camera's scene-bounds diagonal (or 1e-6 without bounds).
@@ -85,6 +88,10 @@ const WHEEL_IDLE_MS = 150;
 
 const KEY_FORWARD = 1, KEY_BACK = 2, KEY_LEFT = 4, KEY_RIGHT = 8, KEY_UP = 16, KEY_DOWN = 32;
 const SHIFT_MOVE_FACTOR = 4;
+/** Q multiplies `moveSpeed` by this and Z divides by it, so one press of each cancels out. */
+const MOVE_SPEED_STEP = 1.1;
+/** Range the Q / Z keys stay in (`moveSpeed` itself may be set to any value). */
+const MIN_KEY_MOVE_SPEED = 0.01, MAX_KEY_MOVE_SPEED = 100;
 /** Look-around turn rate relative to orbiting (a full-height drag turns by PI * LOOK_SPEED). */
 const LOOK_SPEED = 0.5;
 /** Longest frame time a key step is integrated over, so a stalled frame cannot jump the camera. */
@@ -141,6 +148,7 @@ export class OrbitControls implements GestureSink {
   onInteractionStart: (() => void) | undefined;
   onInteractionEnd: (() => void) | undefined;
   onTap: OrbitControlsOptions['onTap'];
+  onMoveSpeedChange: OrbitControlsOptions['onMoveSpeedChange'];
   requestFrame: (() => void) | undefined;
   /** Gesture state machine (tolerances are adjustable on it). */
   readonly gestures: GestureRecognizer;
@@ -181,6 +189,7 @@ export class OrbitControls implements GestureSink {
     this.onInteractionStart = options.onInteractionStart;
     this.onInteractionEnd = options.onInteractionEnd;
     this.onTap = options.onTap;
+    this.onMoveSpeedChange = options.onMoveSpeedChange;
     this.requestFrame = options.requestFrame;
     this.gestures = new GestureRecognizer(this, options.gestures);
 
@@ -503,7 +512,9 @@ export class OrbitControls implements GestureSink {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     const bit = moveKeyBit(e.code);
-    if (bit === 0) {
+    const faster = e.code === 'KeyQ';
+    const speedKey = faster || e.code === 'KeyZ';
+    if (bit === 0 && !speedKey) {
       if (this.moveKeys !== 0) this.moveFast = e.shiftKey;
       return;
     }
@@ -511,6 +522,10 @@ export class OrbitControls implements GestureSink {
     if (this.moveKeys === 0 && !this.pointerInside && document.activeElement !== this.element) return;
     e.preventDefault();
     this.moveFast = e.shiftKey;
+    if (speedKey) {
+      if (!e.repeat) this.stepMoveSpeed(faster); // one step per press
+      return;
+    }
     if ((this.moveKeys & bit) !== 0) return; // key repeat
     if (this.moveKeys === 0) this.moveFresh = true;
     this.moveKeys |= bit;
@@ -518,6 +533,17 @@ export class OrbitControls implements GestureSink {
     this.startInteraction();
     this.requestFrame?.();
   };
+
+  /** Q / Z: one step up or down, never past the key range (nor back into it from outside). */
+  private stepMoveSpeed(faster: boolean): void {
+    const old = this.moveSpeed;
+    const v = faster
+      ? Math.max(old, Math.min(MAX_KEY_MOVE_SPEED, old * MOVE_SPEED_STEP))
+      : Math.min(old, Math.max(MIN_KEY_MOVE_SPEED, old / MOVE_SPEED_STEP));
+    if (v === old) return;
+    this.moveSpeed = v;
+    this.onMoveSpeedChange?.(v);
+  }
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
     if (this.moveKeys === 0) return;

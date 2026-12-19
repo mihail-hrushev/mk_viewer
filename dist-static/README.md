@@ -274,8 +274,8 @@ const png = await viewer.getScreenshot(4000, 3000);   // a Blob
 | select | click (Ctrl / Shift + click toggles) | tap |
 | zoom to object | double click | double tap |
 
-Keyboard (pointer over the canvas): `W` `A` `S` `D` `E` `C` move the camera (Shift: faster), `F`
-frames the selection.
+Keyboard (pointer over the canvas): `W` `A` `S` `D` `E` `C` move the camera (Shift: faster), `Q` / `Z`
+make that movement 10% faster / slower per press, `F` frames the selection.
 
 ## 6. Add the built-in UI
 

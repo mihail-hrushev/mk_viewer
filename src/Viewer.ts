@@ -221,6 +221,7 @@ export class Viewer implements ViewerApi {
     pluginRemoved: new Set(),
     contextMenu: new Set(),
     visibility: new Set(),
+    navigation: new Set(),
   };
   private lastCamera: CameraState | null = null;
   /** Camera (origin-relative) and canvas size at the last `view` event: eye, target, up, fov, ortho, w, h. */
@@ -324,6 +325,7 @@ export class Viewer implements ViewerApi {
             onInteractionEnd: () => this.renderer.wake(),
             onTap: (x, y, type, toggle) => this.tapAt(x, y, type, toggle),
             onDoubleTap: (x, y) => this.zoomToObjectAt(x, y),
+            onMoveSpeedChange: (moveSpeed) => this.setNavigation({ moveSpeed }),
             requestFrame: () => this.renderer.wake(),
           });
 
@@ -806,12 +808,14 @@ export class Viewer implements ViewerApi {
   setNavigation(settings: Partial<NavigationSettings>): void {
     const n = Object.assign(this.nav, navigationPatch(settings));
     const c = this.controls;
-    if (!c) return;
-    c.rotateSpeed = n.rotateSpeed;
-    c.panSpeed = n.panSpeed;
-    c.zoomSpeed = n.zoomSpeed;
-    c.moveSpeed = n.moveSpeed;
-    c.animationMs = n.animationMs;
+    if (c) {
+      c.rotateSpeed = n.rotateSpeed;
+      c.panSpeed = n.panSpeed;
+      c.zoomSpeed = n.zoomSpeed;
+      c.moveSpeed = n.moveSpeed;
+      c.animationMs = n.animationMs;
+    }
+    this.emit('navigation', { ...n });
   }
 
   fitToView(objectIds?: ObjectSelection, animate = false): void {
