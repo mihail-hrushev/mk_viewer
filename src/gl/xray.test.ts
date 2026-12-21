@@ -80,7 +80,7 @@ describe('selectedId pass', () => {
     fake.reset();
     p.setPass('selectedId', false);
     const u1ui = fake.callsOf('uniform1ui').map((c) => c.args[1]);
-    expect(u1ui).toEqual([FragFlags.Visible | FragFlags.Ghosted | FragFlags.Selected | FragFlags.NotPickable, FragFlags.Visible | FragFlags.Selected]);
+    expect(u1ui).toEqual([FragFlags.Visible | FragFlags.Ghosted | FragFlags.Selected | FragFlags.NotPickable | FragFlags.Gizmo, FragFlags.Visible | FragFlags.Selected]);
     const modes: string[] = [];
     const targets = { setDrawBuffers: (m: string) => modes.push(m) };
     applyPassState(ctx, targets, 'transparent'); // LEQUAL, no depth write, blend on

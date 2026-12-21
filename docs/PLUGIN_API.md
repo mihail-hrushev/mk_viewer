@@ -159,6 +159,9 @@ parts plugins typically need are below.
   hover, click selection, the context menu and the orbit pivot skip them. Transparent ones also write
   no pick depth, so the pick reaches the geometry behind; an opaque one still occludes (pick resolves
   null there). Use it for overlay geometry a plugin draws (markers, translucent volumes).
+- Meshes added with `layer: 'gizmo'` (`MeshParams` / `MeshBatchParams`) are drawn on top of the
+  model in a pass of their own, unclipped by section planes, and `pick` sees them first (not
+  `snap`). Use it for handles a plugin lets the user drag. See `MeshLayer` in `src/types.ts`.
 - `viewer.select(objectIds)`, `viewer.getSelection()` (a copy), the `selection` event.
 - Clicks select by themselves (`autoSelect`, default on). Ctrl / shift click toggles.
 

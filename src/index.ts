@@ -31,6 +31,7 @@ export type {
   MaterialParams,
   MeshParams,
   MeshBatchParams,
+  MeshLayer,
   PickResult,
   SnapKind,
   SnapOptions,

@@ -237,6 +237,17 @@ frame. The lines are then blended over the presented image in a fullscreen pass,
 through whatever occludes the selection; the composite pass skips the selection outline while the
 x-ray is on, so the selection has one border in the x-ray colour.
 
+**Gizmo layer** (`MeshParams.layer: 'gizmo'`, `FragFlags.Gizmo`): every scene pass masks gizmo
+fragments out (`UberProgram.setPass`), so they are in no image, id or depth of the main target.
+`Renderer.drawGizmos` draws them before presenting into a third `RenderTargets` (colour, ids,
+depth; cleared to transparent black) with the image's program and camera, section planes set to
+none for the pass: opaque, transparent, transparentId, flag filter visible + gizmo (ghosting
+ignored), submitting the draw items holding a gizmo mesh (`Scene.forEachGizmoFragment`). It is
+redrawn for a new image, a batching change, a gizmo added or removed or a resize. The present then
+blends its premultiplied colour over the output, so gizmos sit on top of the model and hide each
+other by depth. `Renderer.pick` reads the gizmo target first and falls back to the main one. The
+target is freed when the last gizmo mesh goes.
+
 **Screenshots** (`getScreenshot`, `getScreenshotPixels`) reuse the frame path on targets of their
 own: `Renderer.renderImage` swaps the active scene target for one of the requested size (normals
 included when the edge display is on), sets the camera viewport to it (the aspect ratio of the

@@ -160,7 +160,7 @@ const glass = viewer.createMaterial({ color: [0.4, 0.65, 1, 0.35] }); // alpha <
 
 ### Meshes and bulk instancing
 
-`addMesh({ geometry, material, transform?, objectId?, pickable? })` places a geometry and returns a `MeshId`.
+`addMesh({ geometry, material, transform?, objectId?, pickable?, layer? })` places a geometry and returns a `MeshId`.
 To place one geometry many times, pass all matrices in one `addMeshes` call (from
 [stress.ts](examples/stress.ts), which adds 3 million boxes this way):
 
@@ -185,6 +185,20 @@ viewer.addMesh({ geometry: viewer.primitives.box([4, 3, 2]), material: glass, tr
 An opaque non-pickable mesh still hides what is behind it, so a pick on it resolves null. Such meshes
 get no hover or selection tint (those are drawn from the pick ids). `setPickable(ids, pickable)`
 changes it per object later; visibility, isolation, selection and colours leave it alone.
+
+`layer: 'gizmo'` (on `addMesh` or `addMeshes`, default `'scene'`) puts a mesh on the gizmo layer, for
+helpers such as a drag handle. Gizmo meshes are drawn after the scene in a pass of their own, always
+on top of the model and not clipped by section planes, while they still hide each other by depth;
+transparent materials blend over the image. `pick` (and with it hover and click) sees a gizmo mesh
+before the model behind it, unless it is `pickable: false`; `snap` does not see it. They get no
+tint, outline, x-ray or edges, ghosting does not fade them, and `getBounds()` / `fitToView()` /
+`setStandardView()` without object ids leave them out. Move, recolour and hide them with the usual
+calls (`setTransform`, `updateMaterial`, `setVisible`). The layer is fixed for the mesh's lifetime.
+
+```ts
+const blue = viewer.createMaterial({ color: [0.1, 0.4, 1, 0.6] });
+const handle = viewer.addMesh({ geometry: viewer.primitives.cone(0.3, 0.6), material: blue, transform, layer: 'gizmo' });
+```
 
 ### Updating and removing
 

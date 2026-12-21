@@ -83,6 +83,11 @@ export const enum FragFlags {
    * a hidden fragment from a removed slot (flags 0), so the ghost-hidden pass can draw it faintly.
    */
   Hidden = 32,
+  /**
+   * Gizmo layer (`MeshParams.layer: 'gizmo'`): left out of every scene pass and drawn by the
+   * renderer's gizmo pass into a target of its own, unclipped by section planes, over the image.
+   */
+  Gizmo = 64,
 }
 
 // ---------------------------------------------------------------------------

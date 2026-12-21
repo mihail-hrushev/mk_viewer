@@ -228,6 +228,9 @@ const mesh = viewer.addMesh({ geometry: box, material: orange, transform: [1,0,0
 // many instances in one call: 16 numbers per instance back to back
 const first = viewer.addMeshes({ geometry: box, material: orange, transforms: new Float32Array(1000 * 16) });
 
+// gizmo layer: on top of the model, not clipped by section planes, picked before the model
+const handle = viewer.addMesh({ geometry: box, material: glass, layer: 'gizmo' });
+
 viewer.setTransform(mesh, matrix);
 viewer.setMaterial(mesh, glass);
 viewer.remove(mesh);

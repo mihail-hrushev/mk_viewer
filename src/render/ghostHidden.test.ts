@@ -77,7 +77,7 @@ describe('ghostHidden pass', () => {
     const p = new UberProgram(ctx);
     fake.reset();
     p.setPass('ghostHidden', false);
-    expect(fake.callsOf('uniform1ui').map((c) => c.args[1])).toEqual([V | H, H]);
+    expect(fake.callsOf('uniform1ui').map((c) => c.args[1])).toEqual([V | H | FragFlags.Gizmo, H]);
     const ints = fake.callsOf('uniform1i').map((c) => [(c.args[0] as { uniform: string }).uniform, c.args[1]]);
     expect(ints).toContainEqual(['u_passKind', 2]); // PassKind.Ghost
     expect(ints).toContainEqual(['u_writeId', 0]);
@@ -85,7 +85,7 @@ describe('ghostHidden pass', () => {
     // the plain ghost pass is unchanged
     fake.reset();
     p.setPass('ghost', false);
-    expect(fake.callsOf('uniform1ui').map((c) => c.args[1])).toEqual([V | G, V | G]);
+    expect(fake.callsOf('uniform1ui').map((c) => c.args[1])).toEqual([V | G | FragFlags.Gizmo, V | G]);
 
     const modes: string[] = [];
     const targets = { setDrawBuffers: (m: string) => modes.push(m) };

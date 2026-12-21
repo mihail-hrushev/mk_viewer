@@ -242,7 +242,25 @@ export interface MeshParams {
    * those are drawn from the id buffer. Change later with `viewer.setPickable`. Default true.
    */
   pickable?: boolean;
+  /**
+   * Render layer, fixed for the mesh's lifetime. Default 'scene'. See `MeshLayer`.
+   */
+  layer?: MeshLayer;
 }
+
+/**
+ * Render layer of a mesh (`MeshParams.layer`).
+ *  - 'scene': the model's layer, drawn by the scene passes.
+ *  - 'gizmo': helper geometry such as a drag handle. Drawn after the scene in a pass of its own,
+ *    always on top of the model: it is not hidden by the model and not clipped by section planes
+ *    (or a section box), while gizmo meshes still hide each other by depth. Transparent materials
+ *    (alpha < 1) blend over the image. Picking (`pick`, hover, click) sees a gizmo mesh before the
+ *    model behind it, as long as the mesh is pickable; `snap` does not see it. Gizmo meshes get no
+ *    hover / selection tint, outline, x-ray or edges, ghosting does not fade them, and they are
+ *    left out of the whole-scene bounds (`getBounds()` / `fitToView()` / `setStandardView()`
+ *    without object ids). Transform, material, colour and visibility calls work as for any mesh.
+ */
+export type MeshLayer = 'scene' | 'gizmo';
 
 export interface MeshBatchParams {
   geometry: GeometryId;
@@ -255,6 +273,8 @@ export interface MeshBatchParams {
   batchGroup?: number;
   /** See `MeshParams.pickable`; applies to every instance. Default true. */
   pickable?: boolean;
+  /** See `MeshParams.layer`; applies to every instance. Default 'scene'. */
+  layer?: MeshLayer;
 }
 
 export interface PickResult {

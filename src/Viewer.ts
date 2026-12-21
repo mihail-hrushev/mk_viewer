@@ -463,6 +463,7 @@ export class Viewer implements ViewerApi {
     foldTransform(m, 0, this.geomOff.subarray(g * 3, g * 3 + 3), this.origin, this.m64, 0);
     const id = this.scene.addMesh(this.geomCore[g], params.material, this.m64, params.objectId, params.batchGroup ?? 0);
     if (params.pickable === false) this.scene.meshFlags(id, FragFlags.NotPickable, 0);
+    if (params.layer === 'gizmo') this.scene.setGizmo(id);
     this.setMeshGeom(id, 1, g);
     this.geomUses[g]++;
     this.renderer.noteAppend();
@@ -506,6 +507,7 @@ export class Viewer implements ViewerApi {
     }
     this.setMeshGeom(first, n, g);
     if (params.pickable === false) for (let i = 0; i < n; i++) sc.meshFlags(first + i, FragFlags.NotPickable, 0);
+    if (params.layer === 'gizmo') for (let i = 0; i < n; i++) sc.setGizmo(first + i);
     this.geomUses[g] += n;
     this.renderer.noteAppend();
     return first;

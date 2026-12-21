@@ -234,8 +234,11 @@ export class UberProgram {
    *                   pass: draw with drawBuffers 'id' into a target of its own)
    * `materialFilter` false skips the per-vertex material opacity test (use when draw items are
    * already split into opaque / transparent).
+   * Gizmo fragments (FragFlags.Gizmo) are left out of every pass, unless `gizmo` is true: then the
+   * pass draws only gizmo fragments, ghosted or not (the gizmo pass, opaque / transparent /
+   * transparentId).
    */
-  setPass(pass: UberPass, materialFilter = true): void {
+  setPass(pass: UberPass, materialFilter = true, gizmo = false): void {
     this.program.use();
     this.cacheLocations();
     const gl = this.ctx.gl;
@@ -278,6 +281,11 @@ export class UberProgram {
         value = V | FragFlags.Selected;
         writeId = 1;
         break;
+    }
+    mask |= FragFlags.Gizmo;
+    if (gizmo) {
+      mask &= ~G;
+      value |= FragFlags.Gizmo;
     }
     gl.uniform1i(this.uPassKind, kind);
     gl.uniform1i(this.uMaterialFilter, materialFilter ? filter : MaterialFilter.Any);

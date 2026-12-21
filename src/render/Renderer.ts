@@ -143,6 +143,8 @@ const PHASE_TID = 3;
 const PHASE_DONE = 4;
 /** Moving frame that ran out of budget: cannot be continued (blended passes may sit on top). */
 const PHASE_MOVING_PARTIAL = 5;
+/** The gizmo pass, in order (see drawGizmos). */
+const GIZMO_PASSES: readonly UberPass[] = ['opaque', 'transparent', 'transparentId'];
 
 /** Work units charged per draw item on top of its triangles (draw call / state overhead). */
 export const ENTRY_OVERHEAD_UNITS = 300;
@@ -316,6 +318,20 @@ export class Renderer {
   private xrayStructure = -1;
   private xrayMark = new Uint32Array(0);
   private xrayMarkGen = 0;
+
+  // gizmo layer (FragFlags.Gizmo): drawn after the scene into a target of its own (colour, ids,
+  // depth; cleared transparent), unclipped, and blended over the presented image, see drawGizmos
+  private gizmoTargets: RenderTargets | null = null;
+  /** Image, batching and gizmo-set versions the gizmo target holds. */
+  private gizmoImage = 0;
+  private gizmoStructure = -1;
+  private gizmoVersion = -1;
+  private gizmoDirty = true;
+  /** Gizmo-set version last seen by a present (a change re-presents). */
+  private gizmoPresented = 0;
+  private gizmoItems = new Int32Array(16);
+  private gizmoItemCount = 0;
+  private readonly noPlanes = new Float32Array(MAX_SECTION_PLANES * 4);
 
   // image-based lighting
   private readonly envTex: EnvironmentTexture;
@@ -553,9 +569,14 @@ export class Renderer {
     const eye = Float64Array.from(this.imgEye);
     const w = t.width;
     const h = t.height;
+    // a gizmo-layer mesh is in front of everything: its target is read first
+    const g = this.scene.gizmoCount > 0 && this.gizmoTargets && this.gizmoImage === this.imageId ? this.gizmoTargets : null;
+    const pg = g && g.width === w && g.height === h ? this.reader.readPixel(g, x, y) : null;
     const p = this.reader.readPixel(t, x, y);
     this.wake(); // the frame loop polls the reader
-    const s = await p;
+    const sg = pg ? await pg : null;
+    const s0 = await p;
+    const s = sg && sg.id >= 0 ? sg : s0;
     if (!s || s.id < 0) return null;
     const pos = [0, 0, 0];
     if (!unprojectDepth(x + 0.5, y + 0.5, w, h, s.depth, inv, pos)) return null;
@@ -620,8 +641,9 @@ export class Renderer {
       shot.dispose();
       output.dispose();
       this.ctx.state.bindFramebuffer(null);
-      // the canvas image restarts: its list, stamps and x-ray target were replaced
+      // the canvas image restarts: its list, stamps, x-ray and gizmo targets were replaced
       this.xrayDirty = true;
+      this.gizmoDirty = true;
       this.invalid = true;
       this.budgetSkip = 2; // the frame after a screenshot is slow for reasons other than draw work
       this.lastT = 0;
@@ -668,6 +690,7 @@ export class Renderer {
     for (const v of this.variants) v?.dispose();
     this.mainTargets.dispose();
     this.xrayTargets?.dispose();
+    this.gizmoTargets?.dispose();
     this.post.dispose();
     this.reader.dispose();
     this.timer.dispose();
@@ -782,6 +805,8 @@ export class Renderer {
       this.lastMode = drew ? 'still' : 'idle';
     }
 
+    // a gizmo mesh added or removed: present, even when the scene image did not change
+    if (scene.gizmoVersion !== this.gizmoPresented) this.presentPending = true;
     if (drew) {
       this.present();
       this.frameCount++;
@@ -1371,6 +1396,13 @@ export class Renderer {
     const sel = this.host.selectionCount > 0;
     const xray = sel && this.xray !== null;
     if (xray) this.drawXray(); // into its own target, before the output is bound
+    this.gizmoPresented = this.scene.gizmoVersion;
+    const gizmos = this.scene.gizmoCount > 0;
+    if (gizmos) this.drawGizmos(); // likewise
+    else if (this.gizmoTargets) {
+      this.gizmoTargets.dispose(); // the last gizmo mesh is gone
+      this.gizmoTargets = null;
+    }
     s.bindFramebuffer(fb);
     s.setViewport(0, 0, width, height);
     s.setDepthTest(false);
@@ -1406,6 +1438,108 @@ export class Renderer {
       this.post.drawXray(this.xrayTargets!.idTex!, this.xrayColor, radius);
       s.setBlend(false);
     }
+    if (gizmos) {
+      // the gizmo target holds premultiplied sRGB colour over transparent black: blend it over all
+      s.setBlend(true);
+      s.setBlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.post.drawPresent(this.gizmoTargets!.colorTex!);
+      s.setBlend(false);
+    }
+  }
+
+  /**
+   * Gizmo pass: the gizmo-layer fragments alone (opaque, transparent, then transparent ids) into the
+   * gizmo target with the image's camera and no section planes, so they are neither clipped nor
+   * hidden by the model but hide each other by depth. Only the draw items holding a gizmo fragment
+   * are submitted (the vertex shader drops the other fragments of an item). Nothing is drawn while
+   * the target is current: same image, batching and gizmo set.
+   */
+  private drawGizmos(): void {
+    const scene = this.scene;
+    const structure = scene.batcher.structureVersion;
+    let t = this.gizmoTargets;
+    if (!t) {
+      t = this.gizmoTargets = new RenderTargets(this.ctx);
+      this.gizmoDirty = true;
+    }
+    if (t.resize(this.targets.width, this.targets.height)) this.gizmoDirty = true;
+    if (
+      !this.gizmoDirty &&
+      this.gizmoImage === this.imageId &&
+      this.gizmoStructure === structure &&
+      this.gizmoVersion === scene.gizmoVersion
+    ) {
+      return;
+    }
+    this.gizmoDirty = false;
+    this.gizmoImage = this.imageId;
+    this.gizmoStructure = structure;
+    this.gizmoVersion = scene.gizmoVersion;
+    this.gizmoItemCount = 0;
+    scene.forEachGizmoFragment(this.collectGizmoItem);
+
+    t.clear(0, 0, 0, 0); // binds it
+    const prog = this.prog; // the image's program: camera unchanged since the image started
+    if (prog.hasSectionPlanes) prog.setSectionPlanes(this.noPlanes, 0);
+    this.gpu.fragTex.bind(UBER_FRAG_TEX_UNIT);
+    this.gpu.matTex.bind(UBER_MAT_TEX_UNIT);
+    if (this.envUniforms) this.envTex.bind(UBER_ENV_TEX_UNIT);
+
+    // the pass is not part of the scene statistics
+    const sub = this.submitter;
+    const drawCalls = sub.drawCalls;
+    const indices = sub.indicesDrawn;
+    const instances = sub.instancesDrawn;
+    for (const pass of GIZMO_PASSES) {
+      applyPassState(this.ctx, t, pass);
+      prog.setPass(pass, true, true);
+      this.submitItems(this.gizmoItems, this.gizmoItemCount);
+    }
+    sub.drawCalls = drawCalls;
+    sub.indicesDrawn = indices;
+    sub.instancesDrawn = instances;
+    if (prog.hasSectionPlanes) prog.setSectionPlanes(this.sectionView, this.sectionCount);
+  }
+
+  private readonly collectGizmoItem = (f: number): void => {
+    const it = this.scene.fragments.item[f];
+    if (it < 0) return; // not batched yet
+    for (let i = 0; i < this.gizmoItemCount; i++) if (this.gizmoItems[i] === it) return; // few gizmos
+    if (this.gizmoItemCount === this.gizmoItems.length) {
+      const a = new Int32Array(this.gizmoItems.length * 2);
+      a.set(this.gizmoItems);
+      this.gizmoItems = a;
+    }
+    this.gizmoItems[this.gizmoItemCount++] = it;
+  };
+
+  /** Submits whole draw items (merged ones fused per page), e.g. the x-ray and gizmo passes. */
+  private submitItems(list: Int32Array, count: number): void {
+    const items = this.scene.items;
+    const sub = this.submitter;
+    let cur: VaoSlot | null = null;
+    sub.discard();
+    for (let i = 0; i < count; i++) {
+      const it = list[i];
+      const kind = items.kind[it];
+      if (kind === ITEM_FREE) continue;
+      if (kind === ITEM_INSTANCED) {
+        sub.flush();
+        cur = null;
+        const slot = this.gpu.instancedSlot(items.page[it], items.instancePage[it]);
+        if (slot) sub.drawInstanced(slot.vao, items.firstIndex[it], items.indexCount[it], items.firstInstance[it], items.instanceCount[it]);
+      } else {
+        const slot = this.gpu.mergedSlot(items.page[it]);
+        if (!slot) continue;
+        if (slot !== cur) {
+          sub.flush();
+          slot.vao.bind();
+          cur = slot;
+        }
+        sub.push(items.firstIndex[it], items.indexCount[it]);
+      }
+    }
+    sub.flush();
   }
 
   /**
@@ -1449,30 +1583,7 @@ export class Renderer {
     const drawCalls = sub.drawCalls;
     const indices = sub.indicesDrawn;
     const instances = sub.instancesDrawn;
-    const items = scene.items;
-    let cur: VaoSlot | null = null;
-    sub.discard();
-    for (let i = 0; i < this.xrayItemCount; i++) {
-      const it = this.xrayItems[i];
-      const kind = items.kind[it];
-      if (kind === ITEM_FREE) continue;
-      if (kind === ITEM_INSTANCED) {
-        sub.flush();
-        cur = null;
-        const slot = this.gpu.instancedSlot(items.page[it], items.instancePage[it]);
-        if (slot) sub.drawInstanced(slot.vao, items.firstIndex[it], items.indexCount[it], items.firstInstance[it], items.instanceCount[it]);
-      } else {
-        const slot = this.gpu.mergedSlot(items.page[it]);
-        if (!slot) continue;
-        if (slot !== cur) {
-          sub.flush();
-          slot.vao.bind();
-          cur = slot;
-        }
-        sub.push(items.firstIndex[it], items.indexCount[it]);
-      }
-    }
-    sub.flush();
+    this.submitItems(this.xrayItems, this.xrayItemCount);
     sub.drawCalls = drawCalls;
     sub.indicesDrawn = indices;
     sub.instancesDrawn = instances;

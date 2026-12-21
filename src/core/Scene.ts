@@ -46,6 +46,10 @@ export class Scene {
    * were removed since; getColoredObjects prunes them.
    */
   private readonly colored = new Set<number>();
+  /** Alive meshes of the gizmo layer (FragFlags.Gizmo), see `setGizmo`. */
+  private readonly gizmos = new Set<number>();
+  /** Bumped when a mesh joins or leaves the gizmo layer. */
+  gizmoVersion = 0;
   private readonly colorTmp = new Float64Array(4);
   private highlighted = NaN;
   private mark = new Uint8Array(0);
@@ -178,6 +182,8 @@ export class Scene {
     this.selectionCount = 0;
     this.highlighted = NaN;
     this.colored.clear();
+    if (this.gizmos.size) this.gizmoVersion++;
+    this.gizmos.clear();
   }
 
   setTransform(id: number, transform: Mat4): void {
@@ -361,6 +367,27 @@ export class Scene {
     }
   }
 
+  /**
+   * Puts one mesh on the gizmo layer (FragFlags.Gizmo): the scene passes skip it, the renderer's
+   * gizmo pass draws it over the image, unclipped. Removal takes it off.
+   */
+  setGizmo(id: number): void {
+    if (!this.fragments.isAlive(id)) return;
+    this.meshFlags(id, FragFlags.Gizmo, 0);
+    this.gizmos.add(id);
+    this.gizmoVersion++;
+  }
+
+  /** Number of alive gizmo meshes. */
+  get gizmoCount(): number {
+    return this.gizmos.size;
+  }
+
+  /** Calls fn(mesh) for every alive gizmo mesh (no allocation). */
+  forEachGizmoFragment(fn: (mesh: number) => void): void {
+    this.gizmos.forEach(fn);
+  }
+
   /** Hover highlight of one object (null clears). */
   setHighlighted(objectId: number | null): void {
     const H = FragFlags.Highlighted;
@@ -385,8 +412,8 @@ export class Scene {
   // --- bounds -------------------------------------------------------------------
 
   /**
-   * Exact world bounds of the given objects (or all alive meshes) as a new Float32Array(6), or
-   * null when empty. O(meshes) for the whole scene; intended for fit-to-view, not per frame.
+   * Exact world bounds of the given objects (or all alive meshes except gizmo-layer ones) as a new
+   * Float32Array(6), or null when empty. O(meshes) for the whole scene; intended for fit-to-view, not per frame.
    */
   getBounds(objectIds?: ObjectSelection): Float32Array | null {
     const fr = this.fragments;
@@ -408,7 +435,9 @@ export class Scene {
         for (let f = fr.firstOfObject(id); f >= 0; f = fr.nextOfObject(f, id)) acc(f);
       });
     } else {
-      for (let f = 0; f < fr.highWater; f++) if (fr.isAlive(f)) acc(f);
+      // the whole scene: gizmo meshes are left out (they are not scene content)
+      const gz = FragFlags.Gizmo;
+      for (let f = 0; f < fr.highWater; f++) if (fr.isAlive(f) && (fr.flags[f] & gz) === 0) acc(f);
     }
     return any ? out : null;
   }
@@ -453,6 +482,7 @@ export class Scene {
     this.triangleCount -= this.geometries.indexCount[fr.geometry[id]] / 3;
     // a removed fragment is collapsed (flags 0), so its material slot may be recycled right away
     this.materials.removeUse(fr.materialOf(id));
+    if (this.gizmos.delete(id)) this.gizmoVersion++;
     return this.batcher.removeFragment(id);
   }
 
