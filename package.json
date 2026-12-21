@@ -1,6 +1,6 @@
 {
   "name": "mk-viewer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fast, dependency-free WebGL2 3D viewer for very large scenes with a runtime geometry API",
   "license": "MIT",
   "type": "module",
