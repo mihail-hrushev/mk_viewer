@@ -952,6 +952,13 @@ ui.addButton({ label: 'Top', title: 'Top view', onClick: () => { /* your action 
   the same way a double click on an object does. Clicking a model row frames the model.
 - Shift + click (or ctrl / cmd + click) on a node adds it to the selection, or removes it when it
   is already in; the camera then frames everything selected.
+- Three buttons under the filter move the highlighted nodes through the tree: the up arrow selects
+  their parents, the down arrow their children and the plus all their siblings (the nodes themselves
+  included; for a root node, the roots of its model). The objects under the new nodes become the
+  selection and the first node is revealed; the camera stays. In a mixed selection a node without a
+  parent (up) or without children (down) stays selected; a button with nothing to do is disabled. From
+  code: `ui.hierarchy.selectParents()`, `selectChildren()` and `selectSiblings()`. They work with and
+  without the selection plugin.
 - Selecting objects on the canvas highlights their nodes and reveals the first one in the open tree.
 - Each model row has an eye button on the right that shows / hides the whole model
   (`model.setVisible`); hidden models' rows are dimmed. The eye follows `model.visible`, re-read on

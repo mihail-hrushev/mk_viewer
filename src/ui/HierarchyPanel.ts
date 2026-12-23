@@ -5,6 +5,9 @@
  * objects on the canvas highlights and reveals their nodes. Rows are virtualised, so trees with
  * hundreds of thousands of nodes stay responsive.
  *
+ * Three buttons under the filter move the highlighted model nodes through the tree: to their parents,
+ * their children or all their siblings (`selectParents`, `selectChildren`, `selectSiblings`).
+ *
  * The host can add groups of virtual nodes that belong to no model (`addGroup`), e.g. objects it
  * draws itself; the tree shows and filters them and reports clicks, and the host decides what a
  * click does and which of its nodes are highlighted (`setGroupSelection`).
@@ -15,6 +18,7 @@
  */
 import type { ViewerApi } from '../types';
 import type { Model } from '../loaders/types';
+import { childNodes, objectsUnderNodes, parentNodes, siblingNodes } from '../metadata/nodeSteps';
 import { Panel } from './Panel';
 import { TreeModel, type TreeSource, type VirtualTreeClick, type VirtualTreeGroup } from './TreeModel';
 
@@ -24,6 +28,10 @@ const FILTER_DELAY_MS = 150;
 /** Eye of a shown / hidden row (stroke icons, 16 x 16). */
 const EYE_OPEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>';
 const EYE_SHUT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 13.5l11-11"/></svg>';
+/** Icons of the parents / children / siblings buttons (stroke icons, 16 x 16). */
+const ARROW_UP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5v-11M3.5 7L8 2.5 12.5 7"/></svg>';
+const ARROW_DOWN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9L8 13.5 12.5 9"/></svg>';
+const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
 /** Rows drawn above and below the visible window. */
 const OVERSCAN = 6;
 const KEY_BASE = 2 ** 32;
@@ -50,6 +58,9 @@ export class HierarchyPanel {
   private readonly viewer: ViewerApi;
   private readonly input: HTMLInputElement;
   private readonly count: HTMLElement;
+  private readonly parentsButton: HTMLButtonElement;
+  private readonly childrenButton: HTMLButtonElement;
+  private readonly siblingsButton: HTMLButtonElement;
   private readonly scroller: HTMLElement;
   private readonly spacer: HTMLElement;
   private readonly sources = new Map<Model, TreeSource>();
@@ -62,7 +73,7 @@ export class HierarchyPanel {
   private readonly groupOffs = new Map<string, () => void>();
   /** When set, what a selection highlights (the selection plugin: the nodes at its level). */
   private nodeProvider: SelectedNodesProvider | null = null;
-  /** Told which rows a tree click selected (`onNodeSelection`). */
+  /** Told which nodes a tree click or a step selected (`onNodeSelection`). */
   private readonly nodeHandlers = new Set<(nodes: readonly HierarchyNodeRef[]) => void>();
   /** True while a selection made from the tree is being applied (do not reveal it again). */
   private selecting = false;
@@ -90,6 +101,23 @@ export class HierarchyPanel {
     this.count.className = 'mkv-count';
     search.append(this.input, this.count);
 
+    const steps = doc.createElement('div');
+    steps.className = 'mkv-steps';
+    const stepButton = (title: string, icon: string, onClick: () => void): HTMLButtonElement => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'mkv-btn mkv-outline';
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.innerHTML = icon;
+      b.onclick = onClick;
+      steps.append(b);
+      return b;
+    };
+    this.parentsButton = stepButton('Select parents', ARROW_UP, () => this.selectParents());
+    this.childrenButton = stepButton('Select children', ARROW_DOWN, () => this.selectChildren());
+    this.siblingsButton = stepButton('Select siblings', PLUS, () => this.selectSiblings());
+
     this.scroller = doc.createElement('div');
     this.scroller.className = 'mkv-tree';
     this.spacer = doc.createElement('div');
@@ -99,7 +127,7 @@ export class HierarchyPanel {
     this.scroller.addEventListener('click', (e) => this.onClick(e));
     this.scroller.addEventListener('dblclick', (e) => this.onDoubleClick(e));
 
-    this.panel.body.append(search, this.scroller);
+    this.panel.body.append(search, steps, this.scroller);
     // redraw the visible rows whenever the list area changes size (panel opened, canvas resized)
     this.resizeObserver = new ResizeObserver(() => this.queueDraw());
     this.resizeObserver.observe(this.scroller);
@@ -151,8 +179,34 @@ export class HierarchyPanel {
   }
 
   /**
+   * Selects the parents of the highlighted model nodes (a node without a parent stays): they become
+   * the highlighted nodes and the objects under them the viewer's selection. The first one is
+   * revealed in the open tree; the camera does not move. Nothing happens when all are at the top.
+   */
+  selectParents(): void {
+    if (this.canStepUp()) this.stepTo(parentNodes(this.activeNodes()));
+  }
+
+  /**
+   * Selects the children of the highlighted model nodes, one level down (a node without children
+   * stays), like `selectParents`. Nothing happens when none of them has children.
+   */
+  selectChildren(): void {
+    if (this.canStepDown()) this.stepTo(childNodes(this.activeNodes()));
+  }
+
+  /**
+   * Selects the highlighted model nodes and all their siblings (for a root node: the roots of its
+   * model), like `selectParents`.
+   */
+  selectSiblings(): void {
+    if (this.active.size > 0) this.stepTo(siblingNodes(this.activeNodes()));
+  }
+
+  /**
    * Calls `handler` with the rows a click in the tree selected (all highlighted rows after a
-   * Shift / Ctrl + click; empty when a model row cleared the selection), right after the viewer's
+   * Shift / Ctrl + click; empty when a model row cleared the selection) or the nodes a parents /
+   * children / siblings step produced, right after the viewer's
    * `selection` event. The selection plugin takes them as its selected nodes. Returns the remover.
    */
   onNodeSelection(handler: (nodes: readonly HierarchyNodeRef[]) => void): () => void {
@@ -277,6 +331,7 @@ export class HierarchyPanel {
     for (const m of this.sources.keys()) if (!this.viewer.models.includes(m)) this.sources.delete(m);
     this.active.clear(); // model indices shift
     this.tree.setSources(list);
+    this.updateSteps();
     this.updateCount();
     this.queueDraw();
   }
@@ -400,18 +455,63 @@ export class HierarchyPanel {
     this.draw();
   }
 
-  private applySelection(ids: number[]): void {
+  /** The highlighted model nodes, in the order they were highlighted. */
+  private activeNodes(): HierarchyNodeRef[] {
+    const models = this.tree.sources.map((source) => {
+      for (const [model, s] of this.sources) if (s === source) return model;
+      return undefined;
+    });
+    const nodes: HierarchyNodeRef[] = [];
+    for (const k of this.active) {
+      const model = models[Math.floor(k / KEY_BASE)];
+      if (model) nodes.push({ model, node: k % KEY_BASE });
+    }
+    return nodes;
+  }
+
+  /** Highlights these nodes, selects the objects under them and reveals the first one. */
+  private stepTo(nodes: readonly HierarchyNodeRef[]): void {
+    const sources = this.tree.sources;
+    const index = new Map<Model, number>();
+    for (const [model, source] of this.sources) index.set(model, sources.indexOf(source));
+    this.active.clear();
+    for (const { model, node } of nodes) this.active.add(nodeKey(index.get(model) as number, node));
+    this.applySelection(objectsUnderNodes(nodes));
+    if (!this.isOpen) return;
+    const source = nodes.length > 0 ? this.sources.get(nodes[0].model) : undefined;
+    const row = source ? this.tree.revealNode(source, nodes[0].node) : -1;
+    if (row >= 0) this.scrollToRow(row);
+    else this.draw();
+  }
+
+  /** True when some highlighted node has a parent. */
+  private canStepUp(): boolean {
+    const sources = this.tree.sources;
+    for (const k of this.active) if (sources[Math.floor(k / KEY_BASE)].hierarchy.parent(k % KEY_BASE) >= 0) return true;
+    return false;
+  }
+
+  /** True when some highlighted node has children. */
+  private canStepDown(): boolean {
+    const sources = this.tree.sources;
+    for (const k of this.active) if (sources[Math.floor(k / KEY_BASE)].hierarchy.children(k % KEY_BASE).length > 0) return true;
+    return false;
+  }
+
+  /** Enables the parents / children / siblings buttons that have something to do. */
+  private updateSteps(): void {
+    this.parentsButton.disabled = !this.canStepUp();
+    this.childrenButton.disabled = !this.canStepDown();
+    this.siblingsButton.disabled = this.active.size === 0;
+  }
+
+  private applySelection(ids: ArrayLike<number>): void {
     this.selecting = true;
     try {
       this.viewer.select(ids);
       if (this.nodeHandlers.size > 0) {
         // the highlighted rows as nodes of their models
-        const sources = this.tree.sources;
-        const nodes: HierarchyNodeRef[] = [];
-        for (const k of this.active) {
-          const source = sources[Math.floor(k / KEY_BASE)];
-          for (const [model, s] of this.sources) if (s === source) nodes.push({ model, node: k % KEY_BASE });
-        }
+        const nodes = this.activeNodes();
         for (const h of this.nodeHandlers) {
           try {
             h(nodes);
@@ -422,6 +522,7 @@ export class HierarchyPanel {
       }
     } finally {
       this.selecting = false;
+      this.updateSteps();
     }
   }
 
@@ -469,6 +570,7 @@ export class HierarchyPanel {
         }
       }
     }
+    this.updateSteps();
     if (!this.isOpen) return;
     const row = revealSource ? this.tree.revealNode(revealSource, revealNode) : -1;
     if (row < 0) {

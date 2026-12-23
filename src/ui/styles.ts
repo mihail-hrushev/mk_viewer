@@ -57,6 +57,11 @@ const CSS = `
 .mkv-search input{flex:1;min-width:0;font:inherit;color:inherit;min-height:32px;padding:4px 8px;border:1px solid #5f6368;border-radius:6px;background:#202124;outline:none}
 .mkv-search input:focus{border-color:#8ab4f8}
 .mkv-count{color:#9aa0a6;font-size:12px;white-space:nowrap}
+.mkv-steps{margin:0 8px 6px;display:flex;gap:6px}
+.mkv-steps .mkv-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center}
+.mkv-steps .mkv-btn:disabled{opacity:.4;background:transparent;cursor:default}
+.mkv-steps .mkv-btn:focus-visible{outline:2px solid #8ab4f8;outline-offset:1px}
+.mkv-steps svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .mkv-tree{position:relative;flex:1;overflow:auto;overscroll-behavior:contain;border-top:1px solid #3c4043}
 .mkv-tree-spacer{position:relative;width:100%}
 .mkv-row{position:absolute;left:0;right:0;display:flex;align-items:center;white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none}

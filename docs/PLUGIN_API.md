@@ -359,7 +359,8 @@ exists. Put toolbar code in the `ui(ui)` hook:
   the model tree highlights for a selection (`{ model, node }` refs); null restores the default
   (the topmost nodes whose subtree is entirely selected). `ui.hierarchy.updateSelection()` re-reads
   the selection when the answer changed without a selection change. `ui.hierarchy.onNodeSelection(
-  (nodes) => ...)` reports the rows a click in the tree selected. The selection plugin uses both.
+  (nodes) => ...)` reports the nodes selected in the tree (clicked rows, or its parents / children /
+  siblings buttons). The selection plugin uses both.
 - `ui.hierarchy.addGroup({ id, label, children: () => nodes, onClick, onChanged })` adds a group
   of the plugin's own nodes (not part of any model) to the model tree; returns a function that
   removes it. `ui.hierarchy.setGroupSelection(id, nodeIds)` highlights some of them. Give the group

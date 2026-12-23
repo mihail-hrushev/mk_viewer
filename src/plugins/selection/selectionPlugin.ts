@@ -25,6 +25,7 @@
  */
 import type { PickResult, ViewerApi } from '../../types';
 import type { Model } from '../../loaders/types';
+import { childNodes, objectsUnderNodes, parentNodes, siblingNodes, uniqueNodes } from '../../metadata/nodeSteps';
 import type { ViewerUi } from '../../ui/ViewerUi';
 import { Panel } from '../../ui/Panel';
 import type { PluginContext, PluginInstance, ViewerPlugin } from '../types';
@@ -104,8 +105,6 @@ export const DEFAULT_LEVELS: readonly SelectionLevel[] = Object.freeze([
   Object.freeze({ label: 'Parent', up: 1 }),
   Object.freeze({ label: 'Top', up: Infinity }),
 ]);
-
-const NO_IDS = new Float64Array(0);
 
 /** The node of `level` above `node` in `model`'s hierarchy (see `SelectionLevel`). */
 export function levelNode(model: Model, node: number, level: SelectionLevel): number {
@@ -210,22 +209,11 @@ class SelectionPluginImpl implements SelectionPlugin {
   }
 
   parent(): void {
-    this.applyNodes(
-      this.selectedNodes.map(({ model, node }) => {
-        const p = model.hierarchy.parent(node);
-        return { model, node: p >= 0 ? p : node };
-      }),
-    );
+    this.applyNodes(parentNodes(this.selectedNodes));
   }
 
   child(): void {
-    const out: SelectedNode[] = [];
-    for (const { model, node } of this.selectedNodes) {
-      const ch = model.hierarchy.children(node);
-      if (ch.length === 0) out.push({ model, node });
-      else for (let i = 0; i < ch.length; i++) out.push({ model, node: ch[i] });
-    }
-    this.applyNodes(out);
+    this.applyNodes(childNodes(this.selectedNodes));
   }
 
   leaf(): void {
@@ -239,17 +227,11 @@ class SelectionPluginImpl implements SelectionPlugin {
         if (n >= 0) out.push({ model, node: n });
       }
     }
-    this.applyNodes(out);
+    this.applyNodes(uniqueNodes(out));
   }
 
   sibling(): void {
-    const out: SelectedNode[] = [];
-    for (const { model, node } of this.selectedNodes) {
-      const p = model.hierarchy.parent(node);
-      const all = p >= 0 ? model.hierarchy.children(p) : model.hierarchy.roots();
-      for (let i = 0; i < all.length; i++) out.push({ model, node: all[i] });
-    }
-    this.applyNodes(out);
+    this.applyNodes(siblingNodes(this.selectedNodes));
   }
 
   on<K extends keyof SelectionEvents>(_event: K, handler: (payload: SelectionEvents[K]) => void): () => void {
@@ -297,41 +279,11 @@ class SelectionPluginImpl implements SelectionPlugin {
 
   // --- internals --------------------------------------------------------------------------------
 
-  /** Selects the objects under these nodes (duplicates dropped) and makes them the selected nodes. */
+  /** Selects the objects under these nodes (no duplicates) and makes them the selected nodes. */
   private applyNodes(nodes: SelectedNode[]): void {
     if (this.disposed) return;
-    const unique: SelectedNode[] = [];
-    const seen = new Map<Model, Set<number>>();
-    for (const n of nodes) {
-      let set = seen.get(n.model);
-      if (!set) seen.set(n.model, (set = new Set()));
-      if (set.has(n.node)) continue;
-      set.add(n.node);
-      unique.push(n);
-    }
-    const parts: Float64Array[] = [];
-    let total = 0;
-    for (const { model, node } of unique) {
-      const ids = model.properties.objectsUnder(node);
-      if (ids.length === 0) continue;
-      parts.push(ids);
-      total += ids.length;
-    }
-    let ids: Float64Array = NO_IDS;
-    if (parts.length === 1) ids = parts[0];
-    else if (parts.length > 1) {
-      ids = new Float64Array(total);
-      let k = 0;
-      for (const p of parts) {
-        ids.set(p, k);
-        k += p.length;
-      }
-      ids.sort();
-      let w = 0;
-      for (let i = 0; i < ids.length; i++) if (i === 0 || ids[i] !== ids[i - 1]) ids[w++] = ids[i];
-      ids = ids.subarray(0, w);
-    }
-    this.selectedNodes = unique;
+    const ids = objectsUnderNodes(nodes);
+    this.selectedNodes = nodes;
     this.selecting = true;
     try {
       this.viewer.select(ids);
